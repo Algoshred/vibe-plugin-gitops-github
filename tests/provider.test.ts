@@ -142,4 +142,48 @@ describe("GitHubProvider", () => {
     expect(a.durationP95).toBeGreaterThanOrEqual(a.durationP50);
     expect(a.totalRunsLast30Days).toBe(20);
   });
+
+  test("BOFF-17640: rejects cross-origin, non-HTTPS, and malformed pagination cursors before attaching credentials", async () => {
+    const fetchedUrls: string[] = [];
+    restore = setupMockFetch((url) => {
+      fetchedUrls.push(url);
+      return {
+        body: [],
+        headers: {
+          link: '<https://api.github.com/orgs/octocat/repos?page=2>; rel="next"',
+        },
+      };
+    });
+    const p = new GitHubProvider(makeStorage());
+    await p.saveCredentials({ kind: "pat", token: "ghp_synth_secret" });
+
+    // Legitimate opaque cursor round-trip works and hides raw URL.
+    const page1 = await p.listRepos({ org: "octocat" });
+    expect(page1.nextCursor).toBeDefined();
+    expect(page1.nextCursor?.startsWith("v1.")).toBe(true);
+    expect(page1.nextCursor).not.toContain("https://");
+
+    fetchedUrls.length = 0;
+    await p.listRepos({ cursor: page1.nextCursor });
+    expect(fetchedUrls).toEqual([
+      "https://api.github.com/orgs/octocat/repos?page=2",
+    ]);
+
+    // Malicious cursors MUST be rejected BEFORE fetch() is invoked.
+    fetchedUrls.length = 0;
+    const tamperedOpaque =
+      "v1." +
+      Buffer.from("https://evil.example/steal", "utf-8").toString("base64url");
+    for (const badCursor of [
+      "https://evil.example/steal",
+      "http://api.github.com/orgs/octocat/repos?page=2",
+      "//evil.example/steal",
+      "https://api.github.com@evil.example/user/repos",
+      "file:///etc/passwd",
+      tamperedOpaque,
+    ]) {
+      await expect(p.listRepos({ cursor: badCursor })).rejects.toThrow();
+    }
+    expect(fetchedUrls).toHaveLength(0);
+  });
 });
