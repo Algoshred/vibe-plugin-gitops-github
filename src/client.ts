@@ -9,6 +9,7 @@
  * - pagination cursor extraction (Link header → next cursor)
  */
 
+import { resolveSafeProviderUrl } from "./pagination.js";
 import { GitOpsError } from "./types.js";
 
 export interface RateLimitState {
@@ -38,6 +39,10 @@ export class GitHubClient {
     this.userAgent =
       opts.userAgent ??
       "vibecontrols-gitops-github/0.1 (+https://vibecontrols.com)";
+  }
+
+  getBaseRest(): string {
+    return this.baseRest;
   }
 
   setToken(token: string | null): void {
@@ -116,7 +121,7 @@ export class GitHubClient {
       headers?: Record<string, string>;
     },
   ): Promise<{ data: T; headers: Headers }> {
-    const url = path.startsWith("http") ? path : this.baseRest + path;
+    const url = resolveSafeProviderUrl(this.baseRest, path);
     const method = init?.method ?? "GET";
 
     for (let attempt = 0; attempt < 2; attempt++) {

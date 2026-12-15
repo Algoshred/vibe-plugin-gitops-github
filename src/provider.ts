@@ -12,6 +12,7 @@ import type { HostServices } from "@vibecontrols/plugin-sdk/contract";
 import { BoundLogger } from "@vibecontrols/plugin-sdk";
 
 import { GitHubClient } from "./client.js";
+import { encodeOpaqueCursor, resolvePaginationCursor } from "./pagination.js";
 import {
   mapBranch,
   mapCodeScanAlert,
@@ -196,16 +197,20 @@ export class GitHubProvider implements GitOpsProvider {
     cursor?: string;
   }): Promise<RepoPage> {
     const limit = Math.max(1, Math.min(opts.limit ?? 30, 100));
-    const path =
-      opts.cursor ??
-      (opts.org
+    const baseRest = this.client.getBaseRest();
+    const path = opts.cursor
+      ? resolvePaginationCursor(baseRest, opts.cursor)
+      : opts.org
         ? `/orgs/${encodeURIComponent(opts.org)}/repos?per_page=${limit}&sort=pushed`
-        : `/user/repos?per_page=${limit}&sort=pushed&affiliation=owner,collaborator,organization_member`);
+        : `/user/repos?per_page=${limit}&sort=pushed&affiliation=owner,collaborator,organization_member`;
     const { data, headers } = await this.client.rest<unknown[]>(path);
     const items = (data as Parameters<typeof mapRepo>[0][]).map(mapRepo);
     return {
       items,
-      nextCursor: this.client.parseNextLink(headers) ?? undefined,
+      nextCursor: encodeOpaqueCursor(
+        baseRest,
+        this.client.parseNextLink(headers),
+      ),
     };
   }
 
