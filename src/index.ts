@@ -9,6 +9,7 @@
  * No CLI prerequisites — talks straight to api.github.com over HTTPS.
  */
 
+import { readFileSync } from "node:fs";
 import {
   BoundLogger,
   createLifecycleHooks,
@@ -25,7 +26,22 @@ import type {
 import { GitHubProvider } from "./provider.js";
 
 const PLUGIN_NAME = "gitops-github";
-const PLUGIN_VERSION = "0.1.0";
+function readPackageVersion(): string {
+  try {
+    const pkgPath = new URL("../package.json", import.meta.url);
+    const parsed = JSON.parse(readFileSync(pkgPath, "utf-8")) as {
+      version?: unknown;
+    };
+    if (typeof parsed.version === "string" && parsed.version.trim()) {
+      return parsed.version.trim();
+    }
+  } catch {
+    /* fallback below if package.json is unavailable */
+  }
+  return "0.0.0";
+}
+
+const PLUGIN_VERSION = readPackageVersion();
 const PROVIDER_NAME = "github";
 
 let provider: GitHubProvider | null = null;
